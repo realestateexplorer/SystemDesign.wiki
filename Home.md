@@ -6,3 +6,6 @@
 [Interview Pen](https://www.youtube.com/@interviewpen)
 
 [Design a Simple Authentication System | System Design Interview Prep](https://www.youtube.com/watch?v=uj_4vxm9u90)
+
+[
+ByteByteGo](https://www.youtube.com/@ByteByteGo)
