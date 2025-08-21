@@ -311,3 +311,97 @@ This new design is robust. You can't even pass a `ReadOnlyFile` to `UpdateAllFil
 *   **Maintainability:** You can introduce new subclasses without having to change the code that uses the base class. This supports the **Open/Closed Principle**.
 *   **Clarity:** It forces you to create cleaner, more logical inheritance hierarchies. If a subclass has to "undo" or drastically change a parent's behavior, inheritance is probably the wrong tool for the job.
 ***
+what is GetType() in provided examples
+***
+Excellent question! That's a key detail in the examples that helps illustrate what's happening.
+
+In C#, `GetType()` is a fundamental method that is available on **every single object**.
+
+### What `GetType()` Does
+
+**`GetType()` returns the exact, runtime type of the object it's called on.**
+
+This is a crucial concept, especially when dealing with inheritance and polymorphism. Let's break down the difference between the *compile-time type* and the *runtime type*.
+
+*   **Compile-time type:** This is the type of the variable as you declared it in your code. The C# compiler knows this type when it builds your program.
+*   **Runtime type:** This is the actual type of the object that the variable refers to *when the program is running*. This can be the same as the compile-time type, or it can be a derived (subclass) type.
+
+### Breakdown of the Example Code
+
+Let's look at the specific line from the Liskov Substitution Principle example:
+
+```csharp
+Console.WriteLine($"{r.GetType().Name} Area: {r.Area}");
+```
+
+This line is inside the `PrintArea` method, which has this signature:
+
+```csharp
+public static void PrintArea(Rectangle r)
+```
+
+The parameter `r` has a **compile-time type** of `Rectangle`. The compiler only knows that `r` is, at a minimum, a `Rectangle`.
+
+However, when we call this method, the **runtime type** of the object we pass in can be different.
+
+#### Case 1: Passing a `Rectangle`
+
+```csharp
+Rectangle rect = new Rectangle();
+AreaCalculator.PrintArea(rect);
+```
+
+1.  Inside `PrintArea`, the variable `r` is now referencing an actual `Rectangle` object.
+2.  `r.GetType()` is called. It looks at the actual object in memory and sees it's a `Rectangle`. It returns a `Type` object representing the `Rectangle` class.
+3.  `.Name` is a property on the `Type` object that returns the class name as a string: `"Rectangle"`.
+4.  The output is: `Rectangle Area: 50`
+
+#### Case 2: Passing a `Square` (The LSP Violation)
+
+```csharp
+Rectangle square = new Square(); // Note: compile-time type is Rectangle
+AreaCalculator.PrintArea(square);
+```
+
+1.  Inside `PrintArea`, the variable `r` is now referencing an actual `Square` object. Even though the variable `r` is of type `Rectangle`, the object it points to is a `Square`.
+2.  `r.GetType()` is called. It looks at the actual object in memory and discovers it's a `Square`. It returns a `Type` object representing the `Square` class.
+3.  `.Name` is called on that `Type` object and returns the string: `"Square"`.
+4.  The output is: `Square Area: 100`
+
+### Summary
+
+In the provided examples, `r.GetType().Name` was used for **demonstration purposes**. It allowed us to print the *actual* class name of the object being processed, making it crystal clear that in one case we were dealing with a `Rectangle` and in the other, a `Square`.
+
+This visually proves the core of the problem: even though the `PrintArea` method only knows about the `Rectangle` class, it was behaving differently and incorrectly when a `Square` object was "substituted" in its place. `GetType()` helped us peek under the hood to see which type of object was causing that behavior.
+
+### Simple Standalone Example
+
+Here is a very simple example to see `GetType()` in action outside of the LSP context:
+
+```csharp
+// The variable 'myObject' has a compile-time type of 'object', the most generic type.
+object myObject;
+
+// 1. Assign a string
+myObject = "Hello, World!";
+Console.WriteLine($"The variable is holding an object of type: {myObject.GetType().Name}");
+
+// 2. Assign an integer
+myObject = 123;
+Console.WriteLine($"The variable is now holding an object of type: {myObject.GetType().Name}");
+
+// 3. Assign a list
+myObject = new List<int>();
+Console.WriteLine($"The variable is now holding an object of type: {myObject.GetType().Name}");
+```
+
+**Output:**
+
+```
+The variable is holding an object of type: String
+The variable is now holding an object of type: Int32
+The variable is now holding an object of type: List`1
+```
+
+As you can see, `GetType()` always reveals the true, underlying type of the object at runtime, regardless of the type of the variable holding it.
+***
