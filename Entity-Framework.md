@@ -1013,3 +1013,131 @@ Order deleted successfully.
 Verification successful: Order no longer exists.
 ```
 ***
+explain NoSQL API in examples above
+***
+Excellent question. This is a key concept to understand.
+
+The **NoSQL API** (formerly called the **Core SQL API**) in Azure Cosmos DB is the default and most widely used interface. The name can be a bit confusing. Let's break down what it means and how it's reflected in the C# examples.
+
+### What "NoSQL API" Really Means
+
+Think of it as **"Not *only* SQL, with a SQL-like query language."**
+
+It's a **document database**. This means:
+1.  **Data is stored in JSON documents:** Instead of rows and columns in a table, your data is stored as flexible JSON objects.
+2.  **Schema-on-read:** Unlike a traditional SQL database where you must define a rigid table schema upfront, a document database is more flexible. You can have documents with different structures within the same collection (called a "container").
+3.  **SQL-like query language:** You can query these JSON documents using a familiar, SQL-like syntax. This is the "SQL" part of the original name and a major selling point.
+
+Let's connect these concepts directly to the C# code you saw.
+
+---
+
+### How the NoSQL API is Represented in the C# Example
+
+#### 1. Your C# Class is the Blueprint for a JSON Document
+
+The `Order` class you defined is a direct representation of the structure of the JSON document that will be stored in Cosmos DB.
+
+**Your C# Class (`Order.cs`):**
+```csharp
+public class Order
+{
+    [JsonProperty("id")]
+    public Guid Id { get; set; } // Will become the 'id' field in JSON
+    public string CustomerName { get; set; }
+    public string ShippingAddress { get; set; }
+    public decimal TotalPrice { get; set; }
+    public DateTime OrderDate { get; set; }
+}
+```
+
+**What EF Core and Cosmos DB store (the JSON Document):**
+When you save an instance of this class, it gets serialized into a JSON document that looks like this in the database:
+
+```json
+{
+    "id": "a1b2c3d4-e5f6-7890-1234-567890abcdef",
+    "CustomerName": "John Doe",
+    "ShippingAddress": "123 Main St, Anytown, USA",
+    "TotalPrice": 199.99,
+    "OrderDate": "2023-10-27T10:30:00Z",
+    "_rid": "...", // System-generated properties
+    "_self": "...",
+    "_etag": "...",
+    "_attachments": "...",
+    "_ts": 1698394200
+}
+```
+The NoSQL API is all about managing these JSON documents.
+
+#### 2. `DbSet<Order>` Maps to a Cosmos DB "Container"
+
+In the NoSQL world, you don't have "tables"; you have "collections" or, in Cosmos DB's terminology, **containers**. A container is simply a logical grouping of your JSON documents.
+
+**Your C# Code (`OrderContext.cs`):**
+```csharp
+public DbSet<Order> Orders { get; set; } // This represents the container
+
+// ... in OnModelCreating ...
+modelBuilder.Entity<Order>().ToContainer("Orders"); // Explicitly names the container
+```
+This code tells EF Core: "I want to work with a container named `Orders`, and the documents inside it will have the structure of my `Order` class."
+
+#### 3. LINQ Queries are Translated into the NoSQL API's Query Language
+
+This is the most powerful feature. You get to write expressive, type-safe C# LINQ queries, and EF Core translates them into the Cosmos DB SQL-like query language for you.
+
+**Your C# LINQ Query (`Program.cs`):**
+```csharp
+var customerOrders = await context.Orders
+    .Where(o => o.CustomerName == "John Doe" && o.TotalPrice > 100)
+    .ToListAsync();
+```
+
+**What EF Core translates this into (Cosmos DB SQL Query):**
+Behind the scenes, EF Core generates a query string that it sends to the NoSQL API. The query looks very similar to standard SQL:
+
+```sql
+SELECT *
+FROM c
+WHERE c.CustomerName = 'John Doe' AND c.TotalPrice > 100
+```
+*(Here, `c` is just an alias for the documents in the container, similar to how you'd alias a table in SQL).*
+
+The NoSQL API engine executes this query against the JSON documents in your container and returns the results, which EF Core then deserializes back into a `List<Order>`.
+
+#### 4. The `id` and Partition Key are Core Concepts of the NoSQL API
+
+The NoSQL API model is built for massive scale, and two properties are critical for this:
+
+*   **`id`**: A unique identifier for a document *within a logical partition*. The `[JsonProperty("id")]` attribute maps your `Guid` property to this required lowercase string field.
+*   **Partition Key**: This is the most important property for performance and scalability. It determines how Cosmos DB physically distributes your data across different servers.
+
+**Your C# Code (`OrderContext.cs`):**
+```csharp
+// Defines which property in your document is the partition key
+entity.HasPartitionKey(o => o.CustomerName);
+```
+By choosing `CustomerName` as the partition key, you are telling Cosmos DB to group all orders for the same customer together physically.
+
+**Why this matters for the API:**
+*   **Efficient Reads:** When you perform a "point read" using both the `id` and the partition key value, it's the fastest and cheapest operation possible. This is what `FindAsync` does.
+    ```csharp
+    // This is a highly efficient "point read"
+    var foundOrder = await context.Orders.FindAsync(createdOrderId, customerName);
+    ```
+*   **Efficient Queries:** Queries that include the partition key in the `WHERE` clause (like our LINQ example) are very efficient because Cosmos DB knows exactly which physical server(s) to search. These are called "in-partition" queries.
+*   **Cross-Partition Queries:** If you were to query without the partition key (e.g., `context.Orders.Where(o => o.TotalPrice > 500)`), Cosmos DB would have to "fan out" the query to *all* physical partitions, making it slower and more expensive.
+
+### Summary Table
+
+| C# / EF Core Concept | Cosmos DB NoSQL API Concept | Explanation |
+| :------------------- | :-------------------------- | :---------------------------------------------------------- |
+| `class Order { ... }` | **JSON Document** | Your C# object model defines the structure of the data. |
+| `DbSet<Order>` | **Container** | A collection that holds all your `Order` JSON documents. |
+| `Where(o => ...)` | **SQL-like Query** | Your LINQ query is translated into a SQL-like query string. |
+| `[JsonProperty("id")]` | **`id` property** | The unique identifier for a document within a partition. |
+| `HasPartitionKey(...)` | **Partition Key** | The property used to distribute data for scale and performance. |
+
+In short, the **NoSQL API** provides a document-oriented database model that you can interact with using a familiar SQL-like syntax. The Entity Framework Core provider acts as a brilliant abstraction layer, allowing you to work with this model using standard C# classes and LINQ queries.
+***
