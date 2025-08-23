@@ -1,3 +1,5 @@
+https://auth0.com/intro-to-iam/what-is-oauth-2
+***
 create a diagram of microservices application
 ***
 Of course! Here is a diagram and a detailed explanation of a typical microservices application, using a common e-commerce platform as a concrete example.
