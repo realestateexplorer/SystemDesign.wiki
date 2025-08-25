@@ -538,3 +538,191 @@ These questions test the candidate's diagnostic and problem-solving skills.
     4.  **Code Profiling:** If the issue points to the application code, the next step would be to work with developers to use a code profiler to find the inefficient functions.
 *   **What they're looking for:** A methodical approach that uses built-in tools like IIS Manager and PerfMon to isolate the bottleneck before jumping to conclusions.
 ***
+create interview questions and answers on the following topics -
+- Windows OS experience
+- IIS Web Server (Build, Configure, Securing, Troubleshoot)
+- Documentation (design, diagrams, step by step, known issues)
+- JIRA (Update stories, attend regular standups)
+- load balancing and storage experience
+- networking and database knowledge , 
+- MS SQL (some experience with config and troubleshooting) 
+- PowerShell scripting
+***
+Of course. Here is a comprehensive set of interview questions and answers for a role that requires a blend of Windows administration, web server management, scripting, and process-oriented skills.
+
+This guide is structured to help you not only ask the questions but also understand what to look for in a great answer.
+
+---
+
+### General Interviewing Tips:
+*   **Don't just ask for definitions.** Use scenario-based questions ("Tell me about a time when...") to gauge real-world experience and problem-solving skills.
+*   **Listen for the "why."** A good candidate won't just say *what* they did, but *why* they chose that specific solution.
+*   **Drill down.** If a candidate gives a high-level answer, ask for more detail. "Can you walk me through the specific steps you took?"
+
+---
+
+### 1. Windows OS Experience
+
+#### **Question 1: You've just been handed a Windows Server that is reported to be 'running slow.' What are your first five steps to investigate the issue?**
+
+*   **What you're looking for:** A logical, systematic troubleshooting process. The candidate should mention specific tools and metrics.
+
+*   **Sample Answer:**
+    "My approach would be to start broad and then narrow down.
+    1.  **Establish a Baseline:** First, I'd ask if this is a recent development or a gradual decline. Is there a baseline of normal performance to compare against?
+    2.  **Check Core Resources (The Big Four):** I'd open **Resource Monitor** or **Performance Monitor** to get a real-time view of the four key resources:
+        *   **CPU:** Is the CPU pegged at 100%? If so, which process is consuming it?
+        *   **Memory:** Is the available memory low? Is the system paging to disk excessively (high page faults)?
+        *   **Disk:** Is the disk queue length high? Is the disk active time at 100%? This points to an I/O bottleneck.
+        *   **Network:** Is the network utilization unusually high?
+    3.  **Review Event Logs:** I'd check the **Event Viewer** for any critical or recurring errors in the System, Application, and Security logs that might correlate with the slowdown.
+    4.  **Check for Recent Changes:** I would investigate if any new software was installed, a patch was applied, or a configuration change was made right before the issue started.
+    5.  **Analyze Running Processes:** Using Task Manager or Process Explorer, I'd sort processes by CPU and Memory to identify any unexpected or resource-hungry applications."
+
+---
+
+### 2. IIS Web Server (Build, Configure, Securing, Troubleshoot)
+
+#### **Question 1 (Build/Configure): Walk me through the high-level steps of building a new, secure website in IIS from scratch.**
+
+*   **What you're looking for:** A clear, step-by-step process that shows they understand the core components of an IIS site, including security considerations.
+
+*   **Sample Answer:**
+    "Assuming the IIS role is already installed on the server:
+    1.  **Create a Root Folder:** First, I'd create a dedicated folder for the website's content, for example, `D:\sites\mynewsite`. I'd then set appropriate NTFS permissions, giving the Application Pool identity read access and ensuring only administrators have write access.
+    2.  **Create an Application Pool:** In IIS Manager, I'd create a new Application Pool. I would set the .NET CLR version as needed, use the 'Integrated' pipeline mode, and configure the identity to a specific, low-privilege service account rather than the default `ApplicationPoolIdentity` for better security and auditing.
+    3.  **Create the Website:** I'd right-click 'Sites' and 'Add Website'. I'd give it a name, point it to the physical path I created, and assign it to the new Application Pool.
+    4.  **Configure Bindings:** I would set the bindings. For a public site, this would be an HTTP binding on port 80 and an HTTPS binding on port 443. I would specify the hostname (e.g., `www.mynewsite.com`).
+    5.  **Install SSL/TLS Certificate:** For the HTTPS binding, I would select a valid SSL certificate that's already installed on the server or import a new one. I'd also enable SNI (Server Name Indication) if multiple SSL sites are on the same IP.
+    6.  **Implement Security Hardening:** Finally, I'd configure security features like **Request Filtering** to block dangerous URL patterns, set up custom error pages to avoid revealing internal server details, and use a URL Rewrite rule to redirect all HTTP traffic to HTTPS."
+
+#### **Question 2 (Troubleshoot): A user reports seeing a '503 Service Unavailable' error for a web application you manage. How do you troubleshoot this?**
+
+*   **What you're looking for:** Immediate recognition that a 503 error is almost always related to the Application Pool.
+
+*   **Sample Answer:**
+    "A 503 error is my immediate cue to check the Application Pool.
+    1.  **Check App Pool Status:** My very first step is to open IIS Manager and check if the application pool for that site is in a 'Stopped' state. A 503 error is the classic symptom of a stopped or crashing app pool.
+    2.  **Check the Event Viewer:** If the app pool has stopped, the Windows Application Event Log is the next place to look. It will almost always have an error logged from the source `WAS` (Windows Process Activation Service) explaining *why* it stopped. Common reasons are application code crashes or misconfigurations.
+    3.  **Review Rapid-Fail Protection:** I'd check the 'Rapid-Fail Protection' settings on the app pool. By default, if an app pool crashes 5 times in 5 minutes, IIS will automatically stop it to prevent it from consuming server resources. The Event Viewer log will confirm if this is the cause.
+    4.  **Check Identity/Permissions:** If the app pool is running but the error persists, I might check if the service account running the app pool has had its password expire or its permissions to the website folder revoked.
+    5.  **Recycle the App Pool:** As a quick potential fix while I investigate the root cause, I'll manually recycle the app pool to see if it temporarily resolves the issue, which can point to things like memory leaks in the application code."
+
+---
+
+### 3. Documentation
+
+#### **Question 1: Describe the types of documentation you believe are essential for maintaining a complex server environment. What tools do you use?**
+
+*   **What you're looking for:** An understanding that documentation isn't just one thing. They should mention different types for different audiences and purposes.
+
+*   **Sample Answer:**
+    "Good documentation is critical for consistency, troubleshooting, and onboarding. I focus on a few key types:
+    1.  **Design & Architecture Diagrams:** For new builds, I create high-level diagrams in Visio or Lucidchart. This includes a **Logical Diagram** showing application components and data flow, and a **Physical Diagram** showing servers, load balancers, and network connections. This helps everyone understand the big picture.
+    2.  **Build/Configuration Guides:** These are detailed, step-by-step instructions for building a server or configuring an application. They include screenshots, specific configuration values, and PowerShell commands. This ensures a repeatable, consistent process.
+    3.  **Runbooks/Standard Operating Procedures (SOPs):** These are 'how-to' guides for common operational tasks, like 'How to deploy a new version of Application X' or 'How to fail over the database.'
+    4.  **Known Issues/Knowledge Base (KB):** When I solve a tricky problem, I document the symptom, the root cause, and the resolution in a central repository like Confluence or SharePoint. This saves immense time if the issue reappears. My goal is to 'solve a problem once'."
+
+---
+
+### 4. JIRA & Agile/Scrum Process
+
+#### **Question 1: How do you use a tool like JIRA in your daily work? Describe your role in a typical daily standup.**
+
+*   **What you're looking for:** Evidence that they are an active, communicative team member who understands Agile principles, not just a ticket-pusher.
+
+*   **Sample Answer:**
+    "I use JIRA as my central hub for work management. At the start of my day, I review the sprint board to see the tasks assigned to me. Throughout the day, as I work on a story or task, I keep it updated. I'll move it from 'To Do' to 'In Progress,' log my time, and add comments with status updates or technical notes. If I'm blocked, I'll add a comment and flag the project manager or relevant team member.
+    
+    In our daily standups, I follow the standard format:
+    *   **Yesterday:** 'Yesterday, I completed the configuration of the new IIS server for Project Phoenix, as detailed in story JIRA-123.'
+    *   **Today:** 'Today, I will be working on JIRA-125, which involves writing the PowerShell script to automate the deployment process.'
+    *   **Blockers:** 'I have no blockers at the moment,' or 'I am blocked on JIRA-125 because I'm waiting for the firewall rule to be approved by the network team.'"
+
+---
+
+### 5. Load Balancing and Storage Experience
+
+#### **Question 1: Explain the concept of 'sticky sessions' (session persistence) on a load balancer. When would you use it, and what is a potential downside?**
+
+*   **What you're looking for:** A clear definition of the concept and a practical understanding of its trade-offs.
+
+*   **Sample Answer:**
+    "Sticky sessions, or session persistence, is a load balancer feature that ensures once a user establishes a session with a specific web server, all their subsequent requests in that same session are sent to that *same* server. This is usually done using a cookie.
+    
+    **When to use it:** It's essential for stateful applications that store session information (like a shopping cart or login status) in the web server's memory. Without it, a user might add an item to their cart on Server A, but their next click could be routed to Server B, which has no knowledge of their cart, leading to a terrible user experience.
+    
+    **Downside:** The main downside is that it can lead to an uneven distribution of traffic. If one user has a very long and intensive session, that server will carry their load exclusively. More importantly, if that specific server goes down, the user's session is lost completely. The more modern, stateless application design, where session state is stored in a distributed cache or database, is a better architecture as it removes the need for sticky sessions."
+
+#### **Question 2: What is the difference between SAN and NAS, and in what scenario would you choose one over the other for a Windows environment?**
+
+*   **What you're looking for:** A clear distinction between block-level (SAN) and file-level (NAS) storage.
+
+*   **Sample Answer:**
+    "The key difference is how the operating system sees the storage.
+    *   **NAS (Network Attached Storage)** is file-level storage. The OS sees it as a network share (e.g., `\\nas-server\share`). It's great for file servers, user home directories, and sharing documents because it's simple to set up and manage.
+    *   **SAN (Storage Area Network)** is block-level storage. The OS sees it as a locally attached disk (like a C: or D: drive), even though it's delivered over a network (usually Fibre Channel or iSCSI). It's high-performance and is the standard choice for applications that need raw, dedicated disk access, like **MS SQL Server databases** or **Hyper-V virtual machine disks (VHDs)**."
+
+---
+
+### 6. Networking, Databases, and MS SQL
+
+#### **Question 1 (Networking): An application on Server A cannot connect to the MS SQL database on Server B. What are the common networking-related issues you would check?**
+
+*   **What you're looking for:** A layered troubleshooting approach, from basic connectivity to application-specific details.
+
+*   **Sample Answer:**
+    "I'd start from the bottom of the stack and work my way up.
+    1.  **Basic Connectivity:** Can Server A even reach Server B? I'd start with a simple `ping ServerB`. If that fails, it's a fundamental network or DNS issue.
+    2.  **Name Resolution:** If pinging the name fails but pinging the IP address works, it's a DNS problem. I'd use `nslookup ServerB` to check.
+    3.  **Port-Specific Connectivity:** SQL Server typically listens on TCP port 1433. A ping only tells me ICMP is working. I'd use PowerShell's `Test-NetConnection -ComputerName ServerB -Port 1433` to see if the specific port is open.
+    4.  **Firewalls:** If `Test-NetConnection` fails, the most likely culprit is a firewall. I'd check the Windows Firewall on both Server A (outbound rules) and Server B (inbound rules), as well as any network firewalls that might be between them.
+    5.  **SQL Configuration:** Finally, I'd check the SQL Server Configuration Manager on Server B to ensure the TCP/IP protocol is enabled and configured to listen on the correct IP address and port."
+
+#### **Question 2 (MS SQL): While you're not a full-time DBA, you notice that the disk I/O on your SQL server is consistently at 100%. What are some potential causes and initial checks you would perform?**
+
+*   **What you're looking for:** An understanding of common SQL performance issues from an infrastructure perspective.
+
+*   **Sample Answer:**
+    "High disk I/O on a SQL server is a classic bottleneck. My first thoughts from a systems perspective would be:
+    1.  **Inefficient Queries:** The most common cause is poorly written queries causing full table scans, where the database has to read massive amounts of data from disk instead of using an index. I'd use SQL's Activity Monitor or `sp_who2` to look for long-running queries with high I/O reads.
+    2.  **Missing Indexes:** This is directly related to the first point. If developers are querying tables without proper indexes, the server is forced to read the entire table from disk. I'd communicate my findings to the DBA or development team.
+    3.  **Insufficient Memory (RAM):** If the SQL Server doesn't have enough RAM, it can't cache as much data in memory. This means it has to go to the slow disk for data it would normally have in its buffer cache. I would check the server's memory usage and SQL's 'Buffer Cache Hit Ratio' performance counter. A low ratio (e.g., below 95%) can indicate memory pressure.
+    4.  **Database Maintenance:** I'd check when the last time database maintenance jobs, like index rebuilds and statistics updates, were run. Fragmented indexes can significantly increase I/O."
+
+---
+
+### 7. PowerShell Scripting
+
+#### **Question 1: Can you give me an example of a task you automated with PowerShell and explain why it was beneficial?**
+
+*   **What you're looking for:** A real, practical example that shows they can identify a manual, repetitive task and use scripting to improve efficiency or reduce errors.
+
+*   **Sample Answer:**
+    "In a previous role, our team had to perform daily health checks on about 50 web servers. This was a manual process of logging into each one, checking if certain Windows Services were running, checking the free space on the C: drive, and checking the expiration date on the SSL certificate. It took an hour and was prone to human error.
+    
+    I wrote a PowerShell script that did the following:
+    *   It read a list of server names from a text file.
+    *   It used a `foreach` loop to connect to each server remotely using `Invoke-Command`.
+    *   Inside the loop, it used `Get-Service` to check the status of our critical services, `Get-CimInstance Win32_LogicalDisk` to check disk space, and another command to check the certificate's `NotAfter` property.
+    *   It then formatted this information into a custom PowerShell object and, at the end, exported the entire report to a single CSV file with columns for ServerName, ServiceStatus, DiskSpace, and CertExpiry.
+    
+    **The benefit was huge:** it reduced a 1-hour manual task to a 2-minute automated script. It also created a daily report that we could archive, providing a historical record of our environment's health, and it eliminated the 'oops, I forgot to check that server' problem."
+
+#### **Question 2: What is the PowerShell pipeline and why is it so powerful? Can you give a simple example?**
+
+*   **What you're looking for:** A core understanding of PowerShell's object-oriented nature, not just as a command-line shell.
+
+*   **Sample Answer:**
+    "The PowerShell pipeline is what truly separates it from traditional text-based shells like Bash or CMD. Instead of passing simple strings of text between commands, PowerShell passes rich, structured **.NET objects**.
+    
+    This is powerful because it means you don't have to parse text to get the data you need. The full object, with all its properties and methods, is available to the next command in the pipeline.
+    
+    A simple example is managing processes. If I want to stop all instances of Notepad:
+    `Get-Process -Name "notepad" | Stop-Process`
+
+    Here's what happens:
+    1.  `Get-Process -Name "notepad"` runs and outputs one or more 'Process' objects. These objects contain dozens of properties like `Id`, `ProcessName`, `CPU`, etc.
+    2.  The pipe symbol (`|`) takes those objects and 'pipes' them as input to the next command.
+    3.  `Stop-Process` is smart enough to know that it can accept a 'Process' object from the pipeline and will automatically use the necessary properties from that object to stop the process. I don't have to manually find the process ID and pass it as text."
+***
