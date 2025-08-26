@@ -840,3 +840,5 @@ These questions cover fundamental storage concepts, Windows-specific technologie
         *   **Application/Process Layer:** If a specific application is misbehaving, it may need to be optimized or rescheduled to run during off-hours.
         *   **Storage Layer:** If the workload is legitimate and has simply outgrown the hardware, it's time to recommend a storage upgrade, such as moving from HDDs to SSDs or adding more disks to the RAID array to increase the number of spindles and distribute the load."
 ***
+explain windows authentication
+***
