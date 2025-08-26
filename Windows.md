@@ -1139,3 +1139,260 @@ Get-ADUser -Identity $samAccountName -Properties MemberOf | Select-Object Name, 
 Write-Host "Onboarding complete for $samAccountName."
 ```
 ***
+describe powershell commands to manage IIS
+***
+Of course. Managing IIS (Internet Information Services) with PowerShell is incredibly efficient and essential for automation. The primary tool for this is the **`WebAdministration`** module.
+
+Let's walk through the most common management tasks using PowerShell commands.
+
+### **Prerequisite: Installing the IIS PowerShell Module**
+
+First, you need the IIS role and the `WebAdministration` module installed.
+
+```powershell
+# Install the IIS Web Server role and the Management Tools (which includes the PowerShell module)
+Install-WindowsFeature -Name Web-Server -IncludeManagementTools
+```
+
+Once installed, you can import the module (though it often auto-imports on first use):
+
+```powershell
+Import-Module WebAdministration
+```
+
+A unique feature of this module is that it creates a new PowerShell drive, `IIS:`, which allows you to navigate your IIS configuration like a file system.
+
+```powershell
+# Navigate to the IIS drive
+cd IIS:
+
+# List sites and app pools
+ls
+
+# Navigate into the Sites directory
+cd Sites
+
+# See the configuration of the Default Web Site
+ls "Default Web Site"
+```
+
+While the `IIS:` drive is powerful, most day-to-day scripting is done using the dedicated cmdlets.
+
+---
+
+### 1. Managing Websites
+
+This is the most fundamental task.
+
+**List Websites:**
+```powershell
+# Get a list of all websites on the server
+Get-Website
+
+# Get a specific website by name
+Get-Website -Name "Default Web Site"
+```
+
+**Create a New Website:**
+This is one of the most useful commands for automation.
+
+```powershell
+# Create a new website
+New-Website -Name "MyNewSite" `
+            -Port 8080 `
+            -HostHeader "mynewsite.example.com" `
+            -PhysicalPath "C:\inetpub\wwwroot\MyNewSite" `
+            -ApplicationPool "MyAppPool" # The app pool must exist first
+
+# Note: The physical path directory (C:\inetpub\wwwroot\MyNewSite) should be created beforehand.
+New-Item -Path "C:\inetpub\wwwroot\MyNewSite" -ItemType Directory
+```
+
+**Start, Stop, and Restart Websites:**
+You can pipe the output of `Get-Website` directly into these commands.
+
+```powershell
+# Stop a specific website
+Stop-Website -Name "MyNewSite"
+
+# Start it again
+Start-Website -Name "MyNewSite"
+
+# Restart it (a quick stop and start)
+Restart-Website -Name "MyNewSite"
+
+# You can also use the pipeline
+Get-Website -Name "MyNewSite" | Stop-Website
+```
+
+**Remove a Website:**
+```powershell
+Remove-Website -Name "MyNewSite" -Confirm:$false # -Confirm:$false prevents the confirmation prompt
+```
+
+---
+
+### 2. Managing Application Pools
+
+Application Pools isolate your web applications for better security, reliability, and performance.
+
+**List Application Pools:**
+```powershell
+# Get a list of all app pools
+Get-WebAppPool
+
+# Get a specific app pool
+Get-WebAppPool -Name "DefaultAppPool"
+```
+
+**Create a New Application Pool:**
+```powershell
+# Create a new app pool
+New-WebAppPool -Name "MyAppPool"
+
+# You can also set properties during creation
+New-WebAppPool -Name "MyNetCoreAppPool" -ManagedRuntimeVersion "" # An empty string means 'No Managed Code' for .NET Core
+```
+
+**Start, Stop, and Recycle Application Pools:**
+Recycling is a very common troubleshooting step to clear a hung application.
+
+```powershell
+# Stop an app pool
+Stop-WebAppPool -Name "MyAppPool"
+
+# Start an app pool
+Start-WebAppPool -Name "MyAppPool"
+
+# Recycle an app pool (gracefully restarts the worker process)
+Restart-WebAppPool -Name "MyAppPool"
+```
+
+**Modify Application Pool Properties:**
+You can modify any property, like the identity it runs as.
+
+```powershell
+# Get the app pool object
+$pool = Get-WebAppPool -Name "MyAppPool"
+
+# Change its identity to a custom account
+$pool.processModel.identityType = "SpecificUser"
+$pool.processModel.userName = "CORP\svc_webapp"
+$pool.processModel.password = "YourSecurePassword"
+
+# Save the changes
+$pool | Set-Item
+
+# Alternative one-liner using Set-ItemProperty
+Set-ItemProperty "IIS:\AppPools\MyAppPool" -Name "processModel.identityType" -Value "NetworkService"
+```
+
+---
+
+### 3. Managing Bindings
+
+Bindings define how IIS responds to requests (IP address, port, host name).
+
+**List Bindings for a Site:**
+```powershell
+# Get all bindings for a specific website
+Get-WebBinding -Name "MyNewSite"
+```
+
+**Add a New Binding:**
+```powershell
+# Add a new HTTP binding with a host header
+New-WebBinding -Name "MyNewSite" -Protocol http -Port 80 -HostHeader "another.example.com"
+```
+
+**Add an HTTPS (SSL/TLS) Binding:**
+This is a multi-step process. First, you need the certificate's "thumbprint".
+
+```powershell
+# 1. Find the thumbprint of the certificate you want to use
+# The cert must be in the 'My' (Personal) store for the Local Computer
+Get-ChildItem -Path Cert:\LocalMachine\My
+
+# 2. Copy the thumbprint of your certificate (e.g., 'A909502DD82AE41433E6F83886B00D4277A32A7B')
+
+# 3. Create the HTTPS binding
+New-WebBinding -Name "MyNewSite" `
+               -Protocol https `
+               -Port 443 `
+               -HostHeader "secure.example.com" `
+               -SslFlags 1 # 1 indicates SNI (Server Name Indication) is enabled
+
+# 4. Now, link the certificate to the IP:Port combination
+# Use '0.0.0.0' for 'All Unassigned' IPs
+$thumbprint = 'A909502DD82AE41433E6F83886B00D4277A32A7B' # <-- Paste your thumbprint here
+Get-WebBinding -Name "MyNewSite" -Protocol https | Set-Item -Path "IIS:\SslBindings\0.0.0.0!443" -Value $thumbprint
+```
+
+**Remove a Binding:**
+```powershell
+# Remove the binding for 'another.example.com' on port 80
+Remove-WebBinding -Name "MyNewSite" -Protocol http -Port 80 -HostHeader "another.example.com"
+```
+
+---
+
+### 4. Managing Applications and Virtual Directories
+
+**Create a New Web Application (under a site):**
+```powershell
+# Create a new application at 'MyNewSite/app1'
+New-WebApplication -Site "MyNewSite" -Name "app1" -PhysicalPath "C:\inetpub\wwwroot\MyWebApp" -ApplicationPool "MyAppPool"
+```
+
+**Create a New Virtual Directory:**
+```powershell
+# Create a virtual directory named 'images' that points to a different physical path
+New-WebVirtualDirectory -Site "MyNewSite" -Name "images" -PhysicalPath "D:\StaticContent\images"
+```
+
+---
+
+### Practical Scenario: Script to Deploy a New Website
+
+This script combines several of the commands above to perform a complete deployment.
+
+```powershell
+# --- Script to deploy a new website to IIS ---
+
+# 1. Define Variables
+$siteName = "ContosoApp"
+$hostName = "contoso.local"
+$appPoolName = "ContosoAppPool"
+$sitePath = "C:\inetpub\wwwroot\$siteName"
+
+# 2. Create the directory for the website content
+if (-not (Test-Path $sitePath)) {
+    Write-Host "Creating directory: $sitePath"
+    New-Item -Path $sitePath -ItemType Directory
+    # Add some dummy content for testing
+    Set-Content -Path (Join-Path $sitePath "index.html") -Value "<h1>Welcome to $siteName</h1>"
+}
+
+# 3. Create the Application Pool
+if (-not (Get-WebAppPool -Name $appPoolName -ErrorAction SilentlyContinue)) {
+    Write-Host "Creating App Pool: $appPoolName"
+    New-WebAppPool -Name $appPoolName
+} else {
+    Write-Host "App Pool '$appPoolName' already exists."
+}
+
+# 4. Create the IIS Website
+if (-not (Get-Website -Name $siteName -ErrorAction SilentlyContinue)) {
+    Write-Host "Creating Website: $siteName"
+    New-Website -Name $siteName `
+                -Port 80 `
+                -HostHeader $hostName `
+                -PhysicalPath $sitePath `
+                -ApplicationPool $appPoolName
+} else {
+    Write-Host "Website '$siteName' already exists."
+}
+
+Write-Host "Deployment complete! You can browse to http://$hostName"
+```
+***
