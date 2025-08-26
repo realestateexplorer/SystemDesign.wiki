@@ -940,3 +940,5 @@ It's the foundation of security in Microsoft-based corporate environments.
 *   **Requires a Domain Controller:** It depends on constant connectivity to a Domain Controller. If the DC is down, no one can get new authentication tickets.
 *   **Complexity:** The underlying infrastructure (Active Directory, Kerberos) is complex to set up and manage correctly.
 ***
+describe powershell commands to manage Windows authentication
+***
