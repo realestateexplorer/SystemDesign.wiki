@@ -1230,3 +1230,340 @@ public static IApplicationBuilder UseConsul(this IApplicationBuilder app, IConfi
 ```
 Client services would then use the Consul client library to query for registered services before making an HTTP call. API Gateways like Ocelot have built-in providers for Consul.
 ***
+Of course! NServiceBus is an excellent framework for building robust, message-driven microservices in .NET. It provides high-level abstractions that simplify the implementation of several key patterns, especially those related to communication, resilience, and data consistency.
+
+Here are the previously discussed patterns, now with examples using **NServiceBus**.
+
+---
+
+### Introduction to NServiceBus
+NServiceBus is a commercial service bus framework that sits on top of underlying message transports like RabbitMQ, Azure Service Bus, SQS, etc. It handles the "plumbing" of messaging, allowing you to focus on business logic. Its key features include:
+
+*   **Publish/Subscribe:** Decoupled event-driven communication.
+*   **Commands:** Reliable, asynchronous request/response.
+*   **Sagas:** Long-running process/workflow management.
+*   **Automatic Retries:** Built-in resilience (Immediate and Delayed retries).
+*   **Error Handling:** Moves poison messages to a dedicated error queue.
+
+---
+
+### 1. Decomposition Patterns
+The "Decompose by Business Capability" pattern remains the same architecturally. However, your .NET solution structure would evolve to include dedicated message handling projects.
+
+**.NET Example (Project Structure with NServiceBus):**
+
+```
+/eCommerce.sln
+  /src
+    /eCommerce.Messages/  <-- Shared project for message contracts (Commands/Events)
+      - eCommerce.Messages.csproj
+      - Events/
+        - OrderPlaced.cs
+      - Commands/
+        - ReduceStock.cs
+
+    /Services
+      /eCommerce.Ordering.Api/  <-- The Web API that accepts initial requests
+        - Controllers/
+        - Program.cs
+      /eCommerce.Ordering.Endpoint/ <-- The message handler project
+        - Handlers/
+        - Program.cs
+
+      /eCommerce.Inventory.Endpoint/ <-- Another message handler project
+        - Handlers/
+        - Program.cs
+```
+
+---
+
+### 2. Integration & Communication Patterns
+
+#### Pattern: Asynchronous Messaging (Publish/Subscribe)
+NServiceBus is built for this. It makes publishing events and subscribing to them trivial.
+
+*   **Problem**: Services are tightly coupled via synchronous calls, leading to cascading failures.
+*   **Solution**: Services communicate by publishing events to a message bus. Other services subscribe to these events and react asynchronously.
+
+**Diagram:** (Same as before)
+```mermaid
+graph TD
+    S1[Ordering Service] -- Publishes 'OrderPlaced' event --> MB[(Message Bus)];
+    MB -- Delivers event --> S2[Inventory Service];
+    MB -- Delivers event --> S3[Notification Service];
+```
+
+**.NET Example (using NServiceBus):**
+
+**Step 1: Define the Event Contract (in `eCommerce.Messages`)**
+An event is a plain C# object that implements `IEvent`.
+
+```csharp
+// eCommerce.Messages/Events/OrderPlaced.cs
+using NServiceBus;
+
+public class OrderPlaced : IEvent
+{
+    public Guid OrderId { get; set; }
+    public Guid ProductId { get; set; }
+    public int Quantity { get; set; }
+}
+```
+
+**Step 2: Publisher (Ordering Service API)**
+The API's job is to accept the request and publish an event.
+
+```csharp
+// In Program.cs for eCommerce.Ordering.Api
+var builder = WebApplication.CreateBuilder(args);
+
+// --- NServiceBus Configuration ---
+builder.Host.UseNServiceBus(hostBuilderContext =>
+{
+    var endpointConfiguration = new EndpointConfiguration("eCommerce.Ordering.Api");
+    
+    // For local dev, LearningTransport is easy. Use RabbitMQ, Azure Service Bus, etc. for prod.
+    var transport = endpointConfiguration.UseTransport<LearningTransport>();
+    
+    // Tell NServiceBus where to send events of this type
+    transport.Routing().RouteToEndpoint(typeof(OrderPlaced), "eCommerce.Inventory.Endpoint");
+
+    return endpointConfiguration;
+});
+// --- End NServiceBus Configuration ---
+
+// ... other services
+
+// In OrderController.cs
+public class OrderController : ControllerBase
+{
+    private readonly IMessageSession _messageSession;
+
+    public OrderController(IMessageSession messageSession)
+    {
+        _messageSession = messageSession;
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> CreateOrder([FromBody] OrderDto order)
+    {
+        var orderId = Guid.NewGuid();
+        // ... save order to local DB ...
+
+        // Publish the event using NServiceBus
+        var orderPlacedEvent = new OrderPlaced
+        {
+            OrderId = orderId,
+            ProductId = order.ProductId,
+            Quantity = order.Quantity
+        };
+        await _messageSession.Publish(orderPlacedEvent);
+
+        return Accepted(new { OrderId = orderId });
+    }
+}
+```
+
+**Step 3: Subscriber (Inventory Service Endpoint)**
+The handler is a simple class that implements `IHandleMessages<T>`.
+
+```csharp
+// In Program.cs for eCommerce.Inventory.Endpoint
+// ... NServiceBus configuration for an endpoint named "eCommerce.Inventory.Endpoint"
+
+// In eCommerce.Inventory.Endpoint/Handlers/OrderPlacedHandler.cs
+using NServiceBus;
+
+public class OrderPlacedHandler : IHandleMessages<OrderPlaced>
+{
+    private readonly ILogger<OrderPlacedHandler> _logger;
+
+    public OrderPlacedHandler(ILogger<OrderPlacedHandler> logger)
+    {
+        _logger = logger;
+    }
+
+    public Task Handle(OrderPlaced message, IMessageHandlerContext context)
+    {
+        _logger.LogInformation("OrderPlaced event received for OrderId: {orderId}. Reducing stock...", message.OrderId);
+
+        // --- Logic to update the inventory database ---
+        // Find product by message.ProductId
+        // Reduce stock by message.Quantity
+        
+        return Task.CompletedTask;
+    }
+}
+```
+The Inventory service automatically receives the message without the Ordering service knowing anything about it. This is true decoupling.
+
+---
+
+### 3. Data Consistency Pattern
+
+When each service has its own database, maintaining consistency across a multi-step business process is challenging. NServiceBus provides a first-class implementation of the **Saga** pattern (also called a Process Manager) to solve this.
+
+#### Pattern: Saga (Process Manager)
+*   **Problem**: An business transaction spans multiple services (e.g., Create Order -> Process Payment -> Update Inventory -> Ship Order). How do you ensure this completes successfully or is properly compensated if a step fails? You can't use a distributed database transaction.
+*   **Solution**: A Saga is a stateful microservice that orchestrates the workflow. It listens for events and sends commands to other services. It holds the state of the long-running process until it is complete.
+
+**Diagram: Order Fulfillment Saga**
+```mermaid
+sequenceDiagram
+    participant Client
+    participant Ordering API
+    participant OrderSaga
+    participant Payment Service
+    participant Inventory Service
+
+    Client->>+Ordering API: POST /orders
+    Ordering API->>-Client: 202 Accepted
+    Ordering API-->>OrderSaga: Publishes OrderPlaced event
+    
+    Note over OrderSaga: Saga starts, state = AwaitingPayment
+    OrderSaga->>+Payment Service: Sends ChargeCreditCard command
+    Payment Service-->>-OrderSaga: Publishes PaymentSucceeded event
+    
+    Note over OrderSaga: State = AwaitingStockUpdate
+    OrderSaga->>+Inventory Service: Sends ReduceStock command
+    Inventory Service-->>-OrderSaga: Publishes StockReduced event
+
+    Note over OrderSaga: State = Complete. Saga ends.
+```
+
+**.NET Example (using an NServiceBus Saga):**
+
+**Step 1: Define the Saga Data**
+This class holds the state and is persisted by NServiceBus.
+
+```csharp
+// In eCommerce.Ordering.Endpoint/Sagas/OrderSagaData.cs
+public class OrderSagaData : ContainSagaData
+{
+    public Guid OrderId { get; set; }
+    public bool IsPaymentProcessed { get; set; }
+    public bool IsStockReduced { get; set; }
+}
+```
+
+**Step 2: Implement the Saga**
+The Saga class defines the workflow logic.
+
+```csharp
+// In eCommerce.Ordering.Endpoint/Sagas/OrderSaga.cs
+public class OrderSaga : Saga<OrderSagaData>,
+    IAmStartedByMessages<OrderPlaced>,
+    IHandleMessages<PaymentSucceeded>,
+    IHandleMessages<StockReduced>
+{
+    // This tells NServiceBus how to find an existing Saga instance
+    // when a message arrives.
+    protected override void ConfigureHowToFindSaga(SagaPropertyMapper<OrderSagaData> mapper)
+    {
+        mapper.MapSaga(sagaData => sagaData.OrderId)
+              .ToMessage<OrderPlaced>(msg => msg.OrderId)
+              .ToMessage<PaymentSucceeded>(msg => msg.OrderId)
+              .ToMessage<StockReduced>(msg => msg.OrderId);
+    }
+
+    public async Task Handle(OrderPlaced message, IMessageHandlerContext context)
+    {
+        // This is the first message, starting the Saga.
+        // NServiceBus creates a new instance of OrderSagaData.
+        this.Data.OrderId = message.OrderId;
+        
+        // Send a command to the payment service
+        await context.Send(new ChargeCreditCard { OrderId = message.OrderId, Amount = 100.00m });
+    }
+
+    public async Task Handle(PaymentSucceeded message, IMessageHandlerContext context)
+    {
+        this.Data.IsPaymentProcessed = true;
+        
+        // Send a command to the inventory service
+        await context.Send(new ReduceStock { OrderId = message.OrderId, ProductId = ... });
+        
+        CheckForCompletion(context);
+    }
+    
+    public Task Handle(StockReduced message, IMessageHandlerContext context)
+    {
+        this.Data.IsStockReduced = true;
+        CheckForCompletion(context);
+        return Task.CompletedTask;
+    }
+
+    private void CheckForCompletion(IMessageHandlerContext context)
+    {
+        if (this.Data.IsPaymentProcessed && this.Data.IsStockReduced)
+        {
+            // All steps are done, the saga can end.
+            MarkAsComplete();
+        }
+    }
+}
+```
+The saga elegantly coordinates multiple services to achieve a consistent outcome without distributed transactions. It can also handle failure events (e.g., `PaymentFailed`) to send compensating commands (e.g., `CancelOrder`).
+
+---
+
+### 4. Resilience & Fault Tolerance Patterns
+
+Instead of a synchronous pattern like Circuit Breaker, NServiceBus provides robust, built-in asynchronous resilience.
+
+#### Pattern: Automatic Retries and Error Queues
+*   **Problem**: A transient failure occurs (e.g., the database is temporarily unavailable, a network blip). An immediate failure is too aggressive.
+*   **Solution**: NServiceBus automatically retries message processing.
+    1.  **Immediate Retries**: It first retries the message handling a few times in quick succession.
+    2.  **Delayed Retries**: If that fails, it requeues the message with an increasing delay (e.g., 10s, 20s, 30s). This gives the failing downstream dependency (like a database) time to recover.
+    3.  **Error Queue**: If all retries are exhausted, the message is moved to a central, non-blocking `error` queue. The main queue is not blocked, and the system remains healthy. The failed message can be inspected and reprocessed later using tools like ServicePulse.
+
+**Diagram: NServiceBus Retry Flow**
+```mermaid
+graph TD
+    A[Message Received] --> B{Process Message};
+    B -- Success --> C[Done];
+    B -- Failure --> D{Immediate Retries};
+    D -- Still Failing --> E{Delayed Retries};
+    D -- Success --> C;
+    E -- Still Failing --> F[Move to Error Queue];
+    E -- Success --> C;
+```
+
+**.NET Example (Configuring Retries in NServiceBus):**
+This configuration is done once per endpoint in `Program.cs`.
+
+```csharp
+// In Program.cs of any NServiceBus endpoint
+builder.Host.UseNServiceBus(hostBuilderContext =>
+{
+    var endpointConfiguration = new EndpointConfiguration("MyEndpoint");
+    var transport = endpointConfiguration.UseTransport<LearningTransport>();
+
+    // --- Resilience Configuration ---
+    var recoverability = endpointConfiguration.Recoverability();
+
+    // Configure Immediate Retries
+    recoverability.Immediate(
+        immediate =>
+        {
+            immediate.NumberOfRetries(3);
+        });
+
+    // Configure Delayed Retries
+    recoverability.Delayed(
+        delayed =>
+        {
+            delayed.NumberOfRetries(5);
+            delayed.TimeIncrease(TimeSpan.FromSeconds(10));
+        });
+    // --- End Resilience Configuration ---
+    
+    // Set the name of the central error queue
+    endpointConfiguration.SendFailedMessagesTo("error");
+
+    return endpointConfiguration;
+});
+```
+With this simple configuration, every message handler in your endpoint is automatically protected against transient failures, making your system far more robust. You get this powerful resilience without writing a single line of try/catch or retry logic in your handlers.
+***
