@@ -830,3 +830,5 @@ Continuous improvement is a mindset, not just a meeting. I promote it by:
 4.  **Encouraging Knowledge Sharing:** This could be through brown-bag sessions, pair programming, or maintaining a team wiki. When one person learns something new, the whole team should benefit.
 5.  **Focusing on Metrics:** I encourage tracking metrics like cycle time, deployment frequency, and bug rates to identify bottlenecks and measure the impact of our process changes.
 ***
+provide microservices design patterns with examples in .Net
+***
